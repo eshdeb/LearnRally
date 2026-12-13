@@ -1,0 +1,37 @@
+name: LearnRally release checks
+on:
+  pull_request:
+  push:
+    branches: [main, mastery-rc5, mastery-rc5-acceptance, mastery-rc5-acceptance-r2, mastery-release-readiness, mastery-final-acceptance]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: Browser checks (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - run: python tests/static_check.py
+      - run: node tests/worker_unit.cjs
+      - run: python tests/http_assets.py
+      - run: python tests/hosted_browser.py
+        env:
+          LR_BROWSERS: ${{ matrix.browser }}
+      - if: ${{ always() && matrix.browser == 'chromium' }}
+        run: |
+          export CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path)')
+          for test in dom_smoke profile_smoke rc3_smoke rc4_smoke rc5_smoke acceptance_smoke reception_retention bank_check release_readiness profile_recovery; do python tests/$test.py || exit 1; done
