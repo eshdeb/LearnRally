@@ -1,4 +1,4 @@
-name: LearnRally release checks
+﻿name: LearnRally release checks
 on:
   pull_request:
   push:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   browser:
     name: Browser checks (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -35,3 +35,4 @@ jobs:
         run: |
           export CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path)')
           for test in dom_smoke profile_smoke rc3_smoke rc4_smoke rc5_smoke acceptance_smoke reception_retention bank_check release_readiness profile_recovery; do python tests/$test.py || exit 1; done
+
