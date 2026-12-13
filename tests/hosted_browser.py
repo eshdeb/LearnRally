@@ -26,6 +26,17 @@ with TemporaryDirectory() as tmp:
     with typ.launch(**opts) as browser:
      ctx=browser.new_context(viewport={'width':390,'height':844},has_touch=True);page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
      resp=page.goto(url,wait_until='load',timeout=30000);assert resp.status==200
+     page.evaluate('''async()=>{
+       const r=await navigator.serviceWorker.register('./sw.js');
+       await Promise.race([
+         navigator.serviceWorker.ready,
+         new Promise((_,reject)=>setTimeout(()=>reject(Error('Worker activation timeout: '+(r.installing?.state||r.waiting?.state||r.active?.state||'unknown'))),120000))
+       ]);
+       return true;
+     }''')
+     if not page.evaluate('!!navigator.serviceWorker.controller'):
+      page.reload(wait_until='load')
+     page.wait_for_function('!!navigator.serviceWorker.controller',timeout=120000)
      for fixture in FIXTURES:
       page.evaluate('(d)=>localStorage.setItem("ks1-learning-rally-v3",JSON.stringify(d))',fixture['record']);page.reload(wait_until='load');assert page.evaluate('(d)=>!saveError&&Object.entries(d).every(([k,v])=>JSON.stringify(data[k])===JSON.stringify(v))',fixture['record']),fixture['version']
      page.evaluate('lr15Backup()');
@@ -56,8 +67,12 @@ with TemporaryDirectory() as tmp:
      # Same-origin update: change version marker in worker only; activate and verify data survives.
      sw=dest/'sw.js';orig=sw.read_text();marker=re.search(r"const CACHE=PREFIX\+'([^']+)'",orig).group(1);sw.write_text(orig.replace(marker,marker+'-test-update',1))
      try:
-      page.evaluate('async()=>{let r=await navigator.serviceWorker.getRegistration();await r.update()}');page.wait_for_function('async()=>!!(await navigator.serviceWorker.getRegistration()).waiting',timeout=120000)
-      page.evaluate('async()=>{let r=await navigator.serviceWorker.getRegistration();await new Promise(resolve=>{navigator.serviceWorker.addEventListener("controllerchange",resolve,{once:true});r.waiting.postMessage("LR_ACTIVATE_UPDATE")})}');page.reload();assert page.evaluate('data.stars')==23
+      page.evaluate('async()=>{let r=await navigator.serviceWorker.getRegistration();await r.update()}')
+      page.locator('#lr4UpdateApply').wait_for(state='visible',timeout=120000)
+      with page.expect_navigation(wait_until='load',timeout=120000):
+       page.locator('#lr4UpdateApply').click()
+      assert page.evaluate('data.stars')==23
+      assert page.evaluate('(m)=>caches.keys().then(k=>k.some(x=>x.endsWith("-"+m+"-test-update"))&&!k.some(x=>x.endsWith("-"+m)))',marker)
      finally:sw.write_text(orig)
      assert not errors,errors;print(f'PASS {engine}: HTTP navigation, persistent storage, isolation, backup download, offline reload/audio range and muted playback, worker update');ctx.close()
  finally:server.shutdown()
