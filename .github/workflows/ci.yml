@@ -1,4 +1,4 @@
-﻿name: LearnRally release checks
+name: LearnRally release checks
 on:
   pull_request:
   push:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install playwright==1.51.0
+      - run: python -m pip install playwright==${{ matrix.browser == 'webkit' && '1.64.1' || '1.51.0' }}
       - run: python -m playwright install --with-deps ${{ matrix.browser }}
       - run: python tests/static_check.py
       - run: node tests/worker_unit.cjs
